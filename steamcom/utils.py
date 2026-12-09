@@ -2,11 +2,9 @@ import copy
 import re
 import struct
 from typing import List
-from datetime import datetime
 import urllib.parse as urlparse
 from http import HTTPStatus
 
-from bs4 import BeautifulSoup, Tag
 from requests import Session
 
 from steamcom.models import HistoryStatus
@@ -33,16 +31,6 @@ def merge_items_with_descriptions_from_inventory(inventory_response: dict,
     return merge_items(inventory, descriptions, context_id=context_id)
 
 
-def merge_items_with_descriptions_from_listing(
-        listings: dict, ids_to_assets_address: dict,
-        descriptions: dict) -> dict:
-    for listing_id, listing in listings.get('sell_listings').items():
-        ad = ids_to_assets_address[listing_id]  # ad = asset_description
-        description = descriptions[ad[0]][ad[1]][ad[2]]
-        listing['description'] = description
-    return listings
-
-
 def merge_items(items: List[dict], descriptions: dict, **kwargs) -> dict:
     merged_items = {}
     for item in items:
@@ -66,99 +54,6 @@ def parse_price(price_string: str) -> float:
     price_without_letters = re.sub(r"[^0-9,]", "", price_string_without_space)
     price_with_dot_instead_comma = price_without_letters.replace(',', '.')
     return float(price_with_dot_instead_comma)
-
-
-def text_between(text: str, begin: str, end: str) -> str:
-    start = text.index(begin) + len(begin)
-    end = text.index(end, start)
-    return text[start:end]
-
-
-def get_listing_id_to_assets_address_from_html(html: str) -> dict:
-    listing_id_to_assets_address = {}
-    regex = "CreateItemHoverFromContainer\\( [\\w]+, 'mylisting_([\\d]+)"
-    regex += "_[\\w]+', ([\\d]+), '([\\d]+)', '([\\d]+)', [\\d]+ \\);"
-    for match in re.findall(regex, html):
-        listing_id_to_assets_address[match[0]] = [
-            str(match[1]), match[2], match[3]]
-    return listing_id_to_assets_address
-
-
-def get_market_listings_from_html(html: str) -> dict:
-    document = BeautifulSoup(html, 'html.parser')
-    nodes = document.select('div[id=myListings]')[0].findAll(
-        'div', {'class': 'market_home_listing_table'})
-    sell_listings_dict = {}
-    buy_orders_dict = {}
-    for node in nodes:
-        if node.select('#my_market_selllistings_number'):
-            sell_listings_dict.update(get_sell_listings_from_node(node))
-        elif node.select('#my_market_listingstoconfirm_number'):
-            sell_listings_awaiting_conf = get_sell_listings_from_node(node)
-            for listing in sell_listings_awaiting_conf.values():
-                listing['need_confirmation'] = True
-            sell_listings_dict.update(sell_listings_awaiting_conf)
-        elif node.select('#my_market_buylistings_number'):
-            buy_orders_dict = get_buy_orders_from_node(node)
-    return {'buy_orders': buy_orders_dict, 'sell_listings': sell_listings_dict}
-
-
-def get_market_sell_listings_from_api(html: str) -> dict:
-    document = BeautifulSoup(html, 'html.parser')
-    sell_listings_dict = get_sell_listings_from_node(document)
-    return {'sell_listings': sell_listings_dict}
-
-
-def get_sell_listings_from_node(node: Tag) -> dict:
-    sell_listings_raw = node.findAll('div',
-                                     {'id': re.compile('mylisting_\\d+')})
-    sell_listings_dict = {}
-    for listing_raw in sell_listings_raw:
-        spans = listing_raw.select('span[title]')
-        if 'Sold!' in spans[0].text:
-            continue
-        created_date = listing_raw.findAll(
-                'div', {'class': 'market_listing_listed_date'})[0]
-        datetime_now = datetime.now()
-        created_on = created_date.text.strip() + f' {datetime_now.year}'
-        created_datetime = datetime.strptime(created_on, '%d %b %Y')
-        if created_datetime.month > datetime_now.month\
-            or (created_datetime.month == datetime_now.month
-                and created_datetime.day > datetime_now.day):
-            created_datetime = created_datetime.replace(
-                year=datetime_now.year-1)
-        timestamp = created_datetime.timestamp()
-        listing = {
-            'listing_id': listing_raw.attrs['id'].replace('mylisting_', ''),
-            'buyer_pay': parse_price(spans[0].text.strip()),
-            'you_receive': parse_price(spans[1].text.strip()[1:-1]),
-            'created_on': created_on,
-            'created_timestamp': int(timestamp),
-            'need_confirmation': False
-        }
-        sell_listings_dict[listing['listing_id']] = listing
-    return sell_listings_dict
-
-
-def get_buy_orders_from_node(node: Tag) -> dict:
-    buy_orders_raw = node.findAll('div', {'id': re.compile('mybuyorder_\\d+')})
-    buy_orders_dict = {}
-    for order in buy_orders_raw:
-        qnt_price_raw = order.select('span[class=market_listing_price]')[0]\
-            .text.split("@")
-        regex = 'a[class=market_listing_item_name_link]'
-        item_link = order.select(regex)[0]['href']
-        order = {
-            'order_id': order.attrs['id'].replace('mybuyorder_', ''),
-            'quantity': int(qnt_price_raw[0].strip()),
-            'price': parse_price(qnt_price_raw[1].strip()),
-            'item_name': order.a.text,
-            'item_link': item_link,
-            'market_hash_name': urlparse.unquote(
-                item_link.split('/')[-1], encoding='utf-8', errors='replace')
-        }
-        buy_orders_dict[order['order_id']] = order
-    return buy_orders_dict
 
 
 def parse_history(history):

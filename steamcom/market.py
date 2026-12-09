@@ -7,11 +7,7 @@ import urllib.parse
 import re
 from decimal import Decimal
 
-from steamcom.utils import (login_required, text_between,
-                            get_listing_id_to_assets_address_from_html,
-                            get_market_listings_from_html,
-                            merge_items_with_descriptions_from_listing,
-                            get_market_sell_listings_from_api, parse_history,
+from steamcom.utils import (login_required, parse_history,
                             parse_graph, parse_orders_histogram,
                             api_request)
 from steamcom.models import SteamUrl, Result
@@ -63,58 +59,61 @@ class SteamMarket:
             raise ApiException('Buy or sell order graph not in body')
         return parse_orders_histogram(response)
 
+    def get_my_listings(self, limit:int =100, delay:int = 3) -> dict:
+        listings_url = f'{SteamUrl.COMMUNITY}/market/actions'
+        pending_params = {
+            'q': 'QueryMyListings',
+            'qp': json.dumps([0, limit, {'category': 'pendingconfirmation', 'bGetAllData':True}])
+        }
+        headers = {
+            'Referer': f'{SteamUrl.COMMUNITY}/market/'
+        }
+        listings_pendings = api_request(self.session, listings_url, pending_params, headers)['data']
+        my_listings = self._extract_listings(listings_pendings['rgItems'], True)
+        print(f'{listings_pendings["cTotal"]} pending listings received')
+        all_listings_received = False
+        offset = 0
+        while not all_listings_received:
+            time.sleep(delay)
+            active_params = {
+                'q': 'QueryMyListings',
+                'qp': json.dumps([offset, limit, {'category': 'active', 'bGetAllData':True}])
+            }
+            listings_active = api_request(self.session, listings_url, active_params, headers)['data']
+            my_listings.update(self._extract_listings(listings_active['rgItems'], False))
+            offset += 100
+            print(f'{min(listings_active["cTotal"], offset)}/{listings_active["cTotal"]} listings received')
+            if listings_active['cTotal'] < offset:
+                all_listings_received = True
+        return my_listings
+
+    def _extract_listings(self, listings: dict, need_confirmation: bool) -> dict:
+        extracted_listings = {}
+        for listing in listings:
+            extracted_listings[listing['listing']['listingid']] = {
+                'listing_id': listing['listing']['listingid'],
+                'your_receive': int(listing['listing']['price'])/100,
+                'buyer_pay': (int(listing['listing']['price']) + int(listing['listing']['fee']))/100,
+                'created_timestamp': listing['listing']['time_created'],
+                'need_confirmation': need_confirmation,
+                'description': listing['description']
+            }
+            extracted_listings[listing['listing']['listingid']]['description'].update({
+                'amount': listing['listing']['asset']['amount'],
+                'contextid': listing['listing']['asset']['contextid'],
+                'id': listing['listing']['asset']['id'],
+                'original_amount': listing['listing']['asset']['original_amount'],
+                'status': listing['listing']['asset']['status']
+            })
+        return extracted_listings
+
     @login_required
     def get_my_market_listings(self, delay: int = 3) -> dict:
-#         response = self.session.get(SteamUrl.COMMUNITY + '/market')
-#         if response.status_code != 200:
-#             text = 'Problem getting the listings. http code: {}'
-#             raise ApiException(text.format(response.status_code))
-#         print('Received market page')
-#         assets_descriptions = json.loads(
-#             text_between(response.text, 'var g_rgAssets = ', ';\n'))
-#         listing_id_to_assets_address = \
-#             get_listing_id_to_assets_address_from_html(response.text)
-#         listings = get_market_listings_from_html(response.text)
-#         listings = merge_items_with_descriptions_from_listing(
-#             listings, listing_id_to_assets_address, assets_descriptions)
-#         listings_end = '<span id="tabContentsMyActiveMarketListings_end">'
-#         listings_total = '<span id="tabContentsMyActiveMarketListings_total">'
-        listings = {'sell_listings': {}, 'buy_orders': None}
-        url = '{}/market/mylistings/render/?query=&start=0&count=100'\
-            .format(SteamUrl.COMMUNITY)
-        jresp = api_request(self.session, url)
-        listing_id_to_assets_address =\
-            get_listing_id_to_assets_address_from_html(
-                jresp.get('hovers'))
-        listings_2 = get_market_sell_listings_from_api(
-            jresp.get('results_html'))
-        listings_2 = merge_items_with_descriptions_from_listing(
-            listings_2, listing_id_to_assets_address,
-            jresp.get('assets'))
-        listings['sell_listings'] = listings_2['sell_listings']
-        listings_total = jresp['total_count']
-        if listings_total > 100:
-            for start in range(100, listings_total, 100):
-                time.sleep(delay)
-                listings_2 = self._parse_listings(start, 100)
-                print(f'Received listings {len(listings["sell_listings"])}/{listings_total}')
-                listings['sell_listings']\
-                    = listings['sell_listings'] | listings_2
-        return listings
-
-    def _parse_listings(self, start: int, count: int) -> dict:
-        url = '{}/market/mylistings/render/?query=&start={}&count={}'\
-            .format(SteamUrl.COMMUNITY, start, count)
-        jresp = api_request(self.session, url)
-        listing_id_to_assets_address =\
-            get_listing_id_to_assets_address_from_html(
-                jresp.get('hovers'))
-        listings_2 = get_market_sell_listings_from_api(
-            jresp.get('results_html'))
-        listings_2 = merge_items_with_descriptions_from_listing(
-            listings_2, listing_id_to_assets_address,
-            jresp.get('assets'))
-        return listings_2['sell_listings']
+        """"
+        Steam has updated the main marketplace page, this method no longer works
+        Use `get_my_listings` instead.
+        """
+        raise Exception('This function no longer works, use get_my_listings instead.')
 
     @login_required
     def create_buy_order(self, app_id: str, market_hash_name: str,

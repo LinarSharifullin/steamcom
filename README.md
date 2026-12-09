@@ -272,22 +272,12 @@ Return parsed histogram dots:
     {'price': 3.56, 'quantity': 2}]}
 ```
 
-## get_my_market_listings(self, delay: int = 3) -> dict
+## get_my_listings(self, limit:int =100, delay:int = 3) -> dict
 Return listings
 ```python
-{'buy_orders': {
-    '5470862660': {
-        'item_link': 'https://steamcommunity.com/market/listings/570/Seething%20Orbit',
-        'item_name': 'Seething Orbit',
-        'market_hash_name': 'Seething Orbit',
-        'order_id': '5470862660',
-        'price': 6.65,
-        'quantity': 5}
-    },
- 'sell_listings': {
+{
     '3868053667603823025': {
         'buyer_pay': 2.70,
-        'created_on': '3 Oct',
         'created_timestamp': 1664733600,
         'description': {
             'amount': '1',
@@ -296,7 +286,7 @@ Return listings
             'background_color': '',
             'classid': '521521104',
             'commodity': 0,
-            'contextid': '2',
+            'contextid': '6',
             'currency': 0,
             'descriptions': ...
             'icon_url': ...
@@ -315,12 +305,10 @@ Return listings
             'status': 2,
             'tradable': 0,
             'type': 'Rare Offhand',
-            'unowned_contextid': '2',
-            'unowned_id': ...},
+            'unowned_contextid': '2'},
         'listing_id': '3868053667603823025',
         'need_confirmation': False,
         'you_receive': '2.36'
-    }
 }
 ```
 
