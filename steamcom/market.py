@@ -8,8 +8,7 @@ import re
 from decimal import Decimal
 
 from steamcom.utils import (login_required, parse_history,
-                            parse_graph, parse_orders_histogram,
-                            api_request)
+                            parse_graph, api_request)
 from steamcom.models import SteamUrl, Result
 from steamcom.exceptions import ApiException, SessionIsInvalid
 from steamcom.confirmations import ConfirmationExecutor
@@ -37,27 +36,32 @@ class SteamMarket:
             raise ApiException(text + str(response_json.get("success")))
         return parse_graph(response_json['prices'])
 
-    def get_orders_histogram(self, item_name_id: str, app_id: str,
-                             market_hash_name: str,
-                             currency_id: int = None) -> dict:
-        url = SteamUrl.COMMUNITY + '/market/itemordershistogram'
+    def get_orders_histogram(self, app_id: str, market_hash_name: str) -> dict:
+        orderbook_url = f'{SteamUrl.COMMUNITY}/market/orderbook'
         params = {
-            'country': 'RU',
-            'language': 'english',
-            'currency': self.currency_id if not currency_id else currency_id,
-            'item_nameid': item_name_id,
-            'two_factor': 0
+            'q': 'Load',
+            'qp': json.dumps([int(app_id), market_hash_name])
         }
-        url_name = urllib.parse.quote(market_hash_name)
-        referer = f'{SteamUrl.COMMUNITY}/market/listings/{app_id}/{url_name}'
-        headers = {
-            'Referer': referer
-        }
-        response = api_request(self.session, url, params, headers)
-        if 'buy_order_graph' not in response\
-                or 'sell_order_graph' not in response:
+        orderbook_response = api_request(self.session, orderbook_url, params)['data']['data']
+        if not orderbook_response['rgCompactBuyOrders']\
+                or not orderbook_response['rgCompactSellOrders']:
             raise ApiException('Buy or sell order graph not in body')
-        return parse_orders_histogram(response)
+        histogram = dict()
+        histogram['buy_order_graph'] = [
+            {
+                "price": orderbook_response['rgCompactBuyOrders'][i]/100,
+                "quantity": orderbook_response['rgCompactBuyOrders'][i + 1]
+            }
+            for i in range(0, len(orderbook_response['rgCompactBuyOrders']) - 1, 2)
+        ]
+        histogram['sell_order_graph'] = [
+            {
+                "price": orderbook_response['rgCompactSellOrders'][i]/100,
+                "quantity": orderbook_response['rgCompactSellOrders'][i + 1]
+            }
+            for i in range(0, len(orderbook_response['rgCompactSellOrders']) - 1, 2)
+        ]
+        return histogram
 
     def get_my_listings(self, limit:int =100, delay:int = 3) -> dict:
         listings_url = f'{SteamUrl.COMMUNITY}/market/actions'

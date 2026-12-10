@@ -230,7 +230,7 @@ Return parsed graph dots:
 }
 ```
 
-## get_orders_histogram(item_name_id: str, app_id: str, market_hash_name: str, currency_id: int = None) -> dict
+## get_orders_histogram(self, app_id: str, market_hash_name: str) -> dict
 Return parsed histogram dots:
 ```python
 {'buy_order_graph': [

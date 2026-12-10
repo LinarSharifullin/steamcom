@@ -123,28 +123,6 @@ def parse_graph(graph: list) -> dict:
     return parsed_graph
 
 
-def parse_orders_histogram(histogram: dict) -> dict:
-    orders = []
-    listings = []
-    previous_quantity = 0
-    for order in histogram['buy_order_graph']:
-        price = order[0]
-        quantity = order[1] - previous_quantity
-        previous_quantity = order[1]
-        orders.append({'price': price, 'quantity': quantity})
-    previous_quantity = 0
-    for listing in histogram['sell_order_graph']:
-        price = listing[0]
-        quantity = listing[1] - previous_quantity
-        previous_quantity = listing[1]
-        listings.append({'price': price, 'quantity': quantity})
-    parsed_histogram = {
-        'buy_order_graph': orders,
-        'sell_order_graph': listings
-    }
-    return parsed_histogram
-
-
 def api_request(session: Session, url: str, params: dict = None,
                     headers: dict = None, data: dict = None) -> dict:
     default_headers = {}
