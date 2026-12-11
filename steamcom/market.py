@@ -42,24 +42,27 @@ class SteamMarket:
             'q': 'Load',
             'qp': json.dumps([int(app_id), market_hash_name])
         }
-        orderbook_response = api_request(self.session, orderbook_url, params)['data']['data']
-        if not orderbook_response['rgCompactBuyOrders']\
-                or not orderbook_response['rgCompactSellOrders']:
+        orderbook_response = api_request(self.session, orderbook_url, params)
+        if not orderbook_response['data']['success']:
+            raise ApiException(f'Histogram for {market_hash_name} not received: {orderbook_response}')
+        orderbook = orderbook_response['data']['data']
+        if not orderbook['rgCompactBuyOrders']\
+                or not orderbook['rgCompactSellOrders']:
             raise ApiException('Buy or sell order graph not in body')
         histogram = dict()
         histogram['buy_order_graph'] = [
             {
-                "price": orderbook_response['rgCompactBuyOrders'][i]/100,
-                "quantity": orderbook_response['rgCompactBuyOrders'][i + 1]
+                "price": orderbook['rgCompactBuyOrders'][i]/100,
+                "quantity": orderbook['rgCompactBuyOrders'][i + 1]
             }
-            for i in range(0, len(orderbook_response['rgCompactBuyOrders']) - 1, 2)
+            for i in range(0, len(orderbook['rgCompactBuyOrders']) - 1, 2)
         ]
         histogram['sell_order_graph'] = [
             {
-                "price": orderbook_response['rgCompactSellOrders'][i]/100,
-                "quantity": orderbook_response['rgCompactSellOrders'][i + 1]
+                "price": orderbook['rgCompactSellOrders'][i]/100,
+                "quantity": orderbook['rgCompactSellOrders'][i + 1]
             }
-            for i in range(0, len(orderbook_response['rgCompactSellOrders']) - 1, 2)
+            for i in range(0, len(orderbook['rgCompactSellOrders']) - 1, 2)
         ]
         return histogram
 
