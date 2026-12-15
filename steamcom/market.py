@@ -200,13 +200,23 @@ class SteamMarket:
 
     @login_required
     def cancel_sell_order(self, sell_listing_id: str) -> None:
-        url = f'{SteamUrl.COMMUNITY}/market/removelisting/{sell_listing_id}'
-        data = {'sessionid': self.session.cookies.get_dict(domain='steamcommunity.com').get('sessionid')}
-        headers = {'Referer': SteamUrl.COMMUNITY + '/market/'}
-        response = self.session.post(url, data=data, headers=headers)
-        if not response.ok:
-            text = 'Problem removing the listing. http code: {}'
-            raise ApiException(text.format(response.status_code))
+        market_action_url = f'{SteamUrl.COMMUNITY}/market/actions'
+        data = {
+            "m": "CancelSellListing",
+            "mp": [str(sell_listing_id)]
+        }
+        headers = {
+            'Referer': f'{SteamUrl.COMMUNITY}/market/activelistings',
+            'x-valve-request-type': 'mutationAction'
+            }
+        cancel_order_response = self.session.post(market_action_url,
+            headers=headers, json=data)
+        if not cancel_order_response.ok:
+            text = 'Problem removing listing. http code: {}'
+            raise ApiException(text.format(cancel_order_response.status_code))
+        respons_data = cancel_order_response.json()['data']
+        if respons_data != 1:
+            print(f'Response for cancel {sell_listing_id}: {respons_data}')
 
     @login_required
     def cancel_buy_order(self, buy_order_id: str) -> dict:
