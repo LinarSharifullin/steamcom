@@ -7,8 +7,7 @@ import urllib.parse
 import re
 from decimal import Decimal
 
-from steamcom.utils import (login_required, parse_history,
-                            parse_graph, api_request)
+from steamcom.utils import (login_required, parse_history, api_request)
 from steamcom.models import SteamUrl, Result
 from steamcom.exceptions import ApiException, SessionIsInvalid
 from steamcom.confirmations import ConfirmationExecutor
@@ -27,14 +26,25 @@ class SteamMarket:
 
     @login_required
     def get_price_history(self, app_id: str, market_hash_name: str) -> dict:
-        url = SteamUrl.COMMUNITY + '/market/pricehistory/'
-        params = {'appid': app_id,
-                  'market_hash_name': market_hash_name}
-        response_json = api_request(self.session, url, params)
-        if not response_json.get("success"):
-            text = 'Problem getting price history the order. success: '
-            raise ApiException(text + str(response_json.get("success")))
-        return parse_graph(response_json['prices'])
+        pricehistory_url = f'{SteamUrl.COMMUNITY}/market/actions'
+        params = {
+            'q': 'QueryPriceHistory',
+            'qp': json.dumps([int(app_id), market_hash_name])
+        }
+        pricehistory_response = api_request(self.session, pricehistory_url, params)
+        if not pricehistory_response['data']:
+            text = f'Problem getting price history for {market_hash_name}: {pricehistory_response}'
+            raise ApiException(text)
+        parsed_graph = {}
+        for dot in reversed(pricehistory_response['data']['prices']):
+            dot_datetime = datetime.fromtimestamp(dot['time'])
+            date = dot_datetime.strftime('%b %d %Y')
+            time = dot_datetime.strftime('%H')
+            if date not in parsed_graph:
+                parsed_graph[date] = {}
+            price = round(dot['price_median'], 3)
+            parsed_graph[date][time] = {'price': price, 'sales': dot['purchases']}
+        return parsed_graph
 
     def get_orders_histogram(self, app_id: str, market_hash_name: str) -> dict:
         orderbook_url = f'{SteamUrl.COMMUNITY}/market/orderbook'

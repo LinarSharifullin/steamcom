@@ -108,21 +108,6 @@ def parse_history(history):
             })
     return history['events']
 
-
-def parse_graph(graph: list) -> dict:
-    parsed_graph = {}
-    for dot in reversed(graph):
-        date = dot[0][:11]
-        time = dot[0][12:14]
-        price = dot[1]
-        value = int(dot[2])
-        if date not in parsed_graph:
-            parsed_graph[date] = {}
-        parsed_graph[date][time] = {'price': price,
-                                    'sales': value}
-    return parsed_graph
-
-
 def api_request(session: Session, url: str, params: dict = None,
                     headers: dict = None, data: dict = None) -> dict:
     default_headers = {}
