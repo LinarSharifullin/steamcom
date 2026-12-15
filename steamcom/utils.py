@@ -1,5 +1,4 @@
 import copy
-import re
 import struct
 from typing import List
 import urllib.parse as urlparse
@@ -47,13 +46,6 @@ def merge_items(items: List[dict], descriptions: dict, **kwargs) -> dict:
 
 def get_description_key(item: dict) -> str:
     return item['classid'] + '_' + item['instanceid']
-
-
-def parse_price(price_string: str) -> float:
-    price_string_without_space = price_string.replace(' ', '')
-    price_without_letters = re.sub(r"[^0-9,]", "", price_string_without_space)
-    price_with_dot_instead_comma = price_without_letters.replace(',', '.')
-    return float(price_with_dot_instead_comma)
 
 
 def parse_history(history):
