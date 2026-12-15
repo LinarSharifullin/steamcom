@@ -131,6 +131,28 @@ class SteamMarket:
         """
         raise Exception('This function no longer works, use get_my_listings instead.')
 
+    def get_my_orders(self, limit:int =100, delay:int = 3) -> list:
+        url = f'{SteamUrl.COMMUNITY}/market/actions'
+        headers = {
+            'Referer': f'{SteamUrl.COMMUNITY}/market/'
+        }
+        my_orders = []
+        all_orders_received = False
+        offset = 0
+        while not all_orders_received:
+            time.sleep(delay)
+            params = {
+                'q': 'QueryMyBuyOrders',
+                'qp': json.dumps([offset, limit, True])
+            }
+            orders = api_request(self.session, url, params, headers)['data']
+            my_orders.extend(order['order'] for order in orders['rgItems'])
+            offset += 100
+            print(f'{min(orders["cTotal"], offset)}/{orders["cTotal"]} orders received')
+            if orders['cTotal'] < offset:
+                all_orders_received = True
+        return my_orders
+
     @login_required
     def create_buy_order(self, app_id: str, market_hash_name: str,
                          price_single_item: str, quantity: int,

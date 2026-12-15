@@ -272,7 +272,7 @@ Return parsed histogram dots:
     {'price': 3.56, 'quantity': 2}]}
 ```
 
-## get_my_listings(self, limit:int =100, delay:int = 3) -> dict
+## get_my_listings(limit:int =100, delay:int = 3) -> dict
 Return listings
 ```python
 {
@@ -310,6 +310,21 @@ Return listings
         'need_confirmation': False,
         'you_receive': '2.36'
 }
+```
+
+## get_my_orders(limit:int =100, delay:int = 3) -> list:
+Response list orders:
+```python
+[{
+    'appid': 570,
+    'hash_name': 'Magus Apex',
+    'wallet_currency': 5,
+    'price': 18389,
+    'quantity': '45',
+    'quantity_remaining': '45',
+    'buy_orderid': '8207127754',
+    'time_created': 1766590472
+}]
 ```
 
 ## create_buy_order(app_id: str, market_hash_name: str, price_single_item: str, quantity: int, confirm: bool = True) -> dict:
