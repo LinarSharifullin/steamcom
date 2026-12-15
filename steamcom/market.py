@@ -5,7 +5,6 @@ import json
 import time
 import urllib.parse
 import re
-from decimal import Decimal
 
 from steamcom.utils import (login_required, parse_history, api_request)
 from steamcom.models import SteamUrl, Result
@@ -137,45 +136,49 @@ class SteamMarket:
                          price_single_item: str, quantity: int,
                          confirm: bool = True) -> dict:
         if confirm and not self.confirmations.identity_secret:
-            raise ValueError('Cannot be confirmed without identity_secret')
+                raise ValueError('Cannot be confirmed without identity_secret')
         data = {
-            'sessionid': self.session.cookies.get_dict(domain='steamcommunity.com').get('sessionid'),
-            'currency': self.currency_id,
-            'appid': app_id,
-            'market_hash_name': market_hash_name,
-            'price_total': str(Decimal(price_single_item) * Decimal(quantity)),
-            'tradefee_tax': 0,
-            'quantity': quantity,
-            'billing_state': '',
-            'save_my_address': 0,
-            'confirmation': 0
+            'm': 'CreateBuyOrder',
+            'mp': [{
+                'appid': int(app_id),
+                'market_hash_name': market_hash_name,
+                'eCurrency': self.currency_id,
+                'price_total': int(price_single_item) * int(quantity),
+                'quantity': quantity,
+                'tradefee_tax': 0,
+                'bSaveAddress': True
+            }]
         }
-        url_name = urllib.parse.quote(market_hash_name)
-        referer = f'{SteamUrl.COMMUNITY}/market/listings/{app_id}/{url_name}'
-        headers = {'Referer': referer}
-        url = SteamUrl.COMMUNITY + '/market/createbuyorder/'
-        response = api_request(self.session, url, headers=headers, data=data)
-        if response['success'] == Result.OK.value:
+        headers = {
+            'x-valve-request-type': 'mutationAction'
+        }
+        url = f'{SteamUrl.COMMUNITY}/market/actions'
+        create_order_response = self.session.post(url, headers=headers, json=data)
+        if not create_order_response.ok:
+                text = 'Problem create buy order. http code: {}'
+                raise ApiException(text.format(create_order_response.status_code))
+        response = create_order_response.json()['data']
+        if response['eResult'] == Result.OK.value:
             return response
-        elif response['success'] == Result.PENDING.value:
-            if confirm:
-                confirmation_id = response['confirmation']['confirmation_id']
-                confirmations = self.confirmations.get_confirmations()
-                for confirmation in confirmations:
-                    if confirmation.creator_id != confirmation_id:
-                        continue
-                    conf_status = self.confirmations.respond_to_confirmation(confirmation)
-                    if not conf_status:
-                        raise ApiException('Confirmation failed')
-                print('Order confirmed')
-                data['confirmation'] = confirmation_id
-                response_after_conf = api_request(self.session, url, headers=headers, data=data)
-                if response_after_conf['success'] == Result.OK.value:
-                    return response_after_conf
-                else:
-                    raise ApiException(response)
-            else:
+        elif response['eResult'] == Result.PENDING.value:
+            if not confirm:
                 return response
+            confirmation_id = response['confirmation_id']
+            confirmations = self.confirmations.get_confirmations()
+            for confirmation in confirmations:
+                if confirmation.creator_id != confirmation_id:
+                    continue
+                conf_status = self.confirmations.respond_to_confirmation(confirmation)
+                if not conf_status:
+                    raise ApiException('Confirmation failed')
+            print('Order confirmed')
+            data['mp'][0]['confirmation_id'] = confirmation_id
+            response_after_conf = self.session.post(
+                url, headers=headers, json=data).json()['data']
+            if response_after_conf['eResult'] == Result.OK.value:
+                return response_after_conf
+            else:
+                raise ApiException(response_after_conf)
         else:
             raise ApiException(response)
 
