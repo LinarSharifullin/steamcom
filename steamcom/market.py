@@ -220,14 +220,20 @@ class SteamMarket:
 
     @login_required
     def cancel_buy_order(self, buy_order_id: str) -> dict:
+        url = SteamUrl.COMMUNITY + '/market/actions'
         data = {
-            'sessionid': self.session.cookies.get_dict(domain='steamcommunity.com').get('sessionid'),
-            'buy_orderid': buy_order_id
+            "m": "CancelBuyOrder",
+            "mp": [str(buy_order_id)]
         }
-        headers = {'Referer': SteamUrl.COMMUNITY + '/market'}
-        url = SteamUrl.COMMUNITY + '/market/cancelbuyorder/'
-        response = api_request(self.session, url, headers=headers, data=data)
-        return response
+        headers = {
+            'Referer': f'{SteamUrl.COMMUNITY}/market/buyorders',
+            'x-valve-request-type': 'mutationAction'
+            }
+        cancel_order_response = self.session.post(url, headers=headers, json=data)
+        if not cancel_order_response.ok:
+            text = 'Problem removing buy order. http code: {}'
+            raise ApiException(text.format(cancel_order_response.status_code))
+        return {'success': cancel_order_response.json()['data']}
 
     @login_required
     def check_placed_buy_order(self, app_id: str,
